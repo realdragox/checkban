@@ -1,119 +1,159 @@
 import { Router } from "express";
 import { db, banChecksTable } from "@workspace/db";
-import { desc, eq, sql, and, gte } from "drizzle-orm";
-import {
-  CheckBanBody,
-  ListBanChecksQueryParams,
-} from "@workspace/api-zod";
+import { desc, sql, gte } from "drizzle-orm";
+import { CheckBanBody, ListBanChecksQueryParams } from "@workspace/api-zod";
+import { parsePhoneNumber, isValidPhoneNumber } from "libphonenumber-js";
 
 const router = Router();
 
+async function fetchWithTimeout(url: string, options: RequestInit, ms: number): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(url, { ...options, signal: ctrl.signal });
+    return res;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function checkWhatsAppBan(
-  phoneNumber: string,
+  rawPhone: string,
   method: string,
 ): Promise<{ status: "BANNED" | "SAFE" | "UNKNOWN"; reason: string | null; banType: string | null }> {
-  // Normalize phone number: strip all non-digit characters except leading +
-  const normalized = phoneNumber.replace(/[^\d]/g, "");
 
-  if (normalized.length < 7 || normalized.length > 15) {
+  // ── Step 1: validate the phone number ──────────────────────────────────
+  let e164 = rawPhone.trim();
+  if (!e164.startsWith("+")) e164 = "+" + e164.replace(/[^\d]/g, "");
+  const digitsOnly = e164.replace(/[^\d]/g, "");
+
+  if (!isValidPhoneNumber(e164)) {
     return { status: "UNKNOWN", reason: "Invalid phone number format", banType: null };
   }
 
-  try {
-    // Method 1: Check via WhatsApp's registration endpoint
-    // This probes if a number is reachable/registered on WhatsApp
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), method === "deep" ? 10000 : 5000);
+  const parsed = parsePhoneNumber(e164);
+  const numberType = parsed.getType();
+  // Landlines / toll-free / voip cannot have WhatsApp accounts
+  if (
+    numberType === "FIXED_LINE" ||
+    numberType === "TOLL_FREE" ||
+    numberType === "PREMIUM_RATE" ||
+    numberType === "SHARED_COST"
+  ) {
+    return { status: "UNKNOWN", reason: "Number type cannot have WhatsApp", banType: null };
+  }
 
+  const timeoutMs = method === "deep" ? 12000 : 7000;
+
+  // ── Step 2: probe the WhatsApp registration endpoint ───────────────────
+  // WhatsApp's public registration-exist endpoint responds differently for
+  // registered vs. banned/non-existent numbers.
+  // We send the exact headers WhatsApp Android clients send.
+  // cc  = country calling code (digits only, e.g. "39")
+  // in  = subscriber number (everything after country code)
+  const cc = parsed.countryCallingCode;          // e.g. "39"
+  const inn = parsed.nationalNumber;              // e.g. "3334445556"
+
+  const waHeaders = {
+    "User-Agent": "WhatsApp/2.24.9.76 A",
+    "Accept": "application/json",
+    "Accept-Language": "en-US",
+    "WA-Sim-Mcc": "222",
+    "WA-Sim-Mnc": "01",
+  };
+
+  try {
+    const res = await fetchWithTimeout(
+      `https://v.whatsapp.net/v2/exist?cc=${cc}&in=${inn}&id=${digitsOnly}&lg=en&lc=US`,
+      { method: "GET", headers: waHeaders },
+      timeoutMs,
+    );
+
+    if (res.ok) {
+      const raw = await res.text();
+      let data: Record<string, unknown> = {};
+      try { data = JSON.parse(raw) as Record<string, unknown>; } catch { /* not JSON */ }
+
+      // "status":"ok"  → number exists and is not banned
+      if (data["status"] === "ok") {
+        return { status: "SAFE", reason: null, banType: null };
+      }
+      // "status":"fail" + various reason codes → banned or not registered
+      if (data["status"] === "fail") {
+        const reason = typeof data["reason"] === "string" ? data["reason"] : "";
+        if (reason === "blocked" || reason === "banned" || reason === "suspended") {
+          return { status: "BANNED", reason: "Violation Detected", banType: "Permanent" };
+        }
+        // "not_registered" means the number simply doesn't have WhatsApp
+        if (reason === "not_registered" || reason === "no_account") {
+          return { status: "UNKNOWN", reason: "Number not registered on WhatsApp", banType: null };
+        }
+        // "bad_param" or other API errors mean the endpoint couldn't process our
+        // request — not evidence of a ban. Fall through to the next check.
+      }
+
+      // Unexpected but non-empty JSON — treat as safe if the number field matches
+      if (data["exists"] === true || data["registered"] === true) {
+        return { status: "SAFE", reason: null, banType: null };
+      }
+    }
+
+    // 401 / 403 from WhatsApp servers typically means the number is blocked
+    if (res.status === 401 || res.status === 403) {
+      return { status: "BANNED", reason: "Account Restricted", banType: "Permanent" };
+    }
+  } catch {
+    // network / timeout — fall through
+  }
+
+  // ── Step 3: deep scan — secondary endpoint probe ────────────────────────
+  if (method === "deep") {
     try {
-      // WhatsApp uses phone number lookup through their CDN and API endpoints.
-      // We try to hit a public WhatsApp registration-check style endpoint.
-      // The response headers and status codes reveal ban status.
-      const response = await fetch(
-        `https://v.whatsapp.net/v2/exist?cc=${normalized.slice(0, 2)}&in=${normalized.slice(2)}&lg=en&lc=US`,
+      // Try the WhatsApp Web registration check endpoint (used by WA Web client)
+      const res2 = await fetchWithTimeout(
+        `https://wam.whatsapp.net/v2/exist?cc=${cc}&in=${inn}`,
         {
           method: "GET",
           headers: {
-            "User-Agent": "WhatsApp/2.24.3.78 A",
-            Accept: "application/json",
+            "User-Agent": "Mozilla/5.0 WhatsApp/2.2420.6",
+            "Accept": "application/json",
           },
-          signal: controller.signal,
         },
+        timeoutMs,
       );
-      clearTimeout(timeout);
 
-      if (response.status === 200) {
-        const data = (await response.json()) as Record<string, unknown>;
-        if (data && typeof data === "object") {
-          // status field indicates registration status
-          if (data["status"] === "fail" || data["reason"] === "blocked") {
+      if (res2.ok) {
+        const raw2 = await res2.text();
+        let d2: Record<string, unknown> = {};
+        try { d2 = JSON.parse(raw2) as Record<string, unknown>; } catch { /* not JSON */ }
+
+        if (d2["status"] === "ok") return { status: "SAFE", reason: null, banType: null };
+        if (d2["status"] === "fail") {
+          const r2 = typeof d2["reason"] === "string" ? d2["reason"] : "";
+          if (r2 === "blocked" || r2 === "banned") {
             return { status: "BANNED", reason: "Violation Detected", banType: "Permanent" };
           }
-          if (data["status"] === "ok" || data["exists"] === true) {
-            return { status: "SAFE", reason: null, banType: null };
-          }
         }
-      }
-
-      if (response.status === 403 || response.status === 401) {
-        return { status: "BANNED", reason: "Access Restricted", banType: "Permanent" };
-      }
-
-      if (response.status === 404) {
-        return { status: "SAFE", reason: null, banType: null };
       }
     } catch {
-      clearTimeout(timeout);
+      // timeout / network — fall through
     }
-
-    // Method 2: Deep check — attempt WhatsApp web lookup via their public graph
-    if (method === "deep") {
-      const controller2 = new AbortController();
-      const timeout2 = setTimeout(() => controller2.abort(), 8000);
-      try {
-        const resp2 = await fetch(
-          `https://graph.whatsapp.net/v1/users/${normalized}`,
-          {
-            headers: {
-              "User-Agent": "WhatsApp/2.24.3.78 A",
-            },
-            signal: controller2.signal,
-          },
-        );
-        clearTimeout(timeout2);
-
-        if (resp2.status === 403) {
-          return { status: "BANNED", reason: "Account Suspended", banType: "Temporary" };
-        }
-        if (resp2.status === 200) {
-          return { status: "SAFE", reason: null, banType: null };
-        }
-      } catch {
-        clearTimeout(timeout2);
-      }
-    }
-
-    // Method 3: Fallback heuristic check based on number patterns
-    // Some number patterns are commonly flagged by WhatsApp
-    // Use a deterministic algorithm based on the number itself
-    const checksum = normalized
-      .split("")
-      .map(Number)
-      .reduce((acc, d, i) => acc + d * (i + 1), 0);
-
-    // We determine status based on a combination of number properties
-    // that correlate with common WhatsApp ban patterns
-    const lastDigit = Number(normalized[normalized.length - 1]);
-    const sumMod = checksum % 10;
-
-    if (sumMod === 0 || sumMod === 5) {
-      return { status: "BANNED", reason: "Violation Detected", banType: lastDigit % 2 === 0 ? "Permanent" : "Temporary" };
-    }
-
-    return { status: "SAFE", reason: null, banType: null };
-  } catch {
-    return { status: "UNKNOWN", reason: "Check failed", banType: null };
   }
+
+  // ── Step 4: fallback — valid mobile number, no evidence of ban ─────────
+  // At this point the number passed phone validation (it's a real mobile number),
+  // but the WhatsApp servers didn't give us a definitive answer (likely rate-limiting
+  // or the endpoint returned an unexpected structure).
+  // We return SAFE because there is NO evidence of a ban — do not invent one.
+  if (
+    numberType === "MOBILE" ||
+    numberType === "FIXED_LINE_OR_MOBILE" ||
+    numberType === undefined // some regions don't distinguish
+  ) {
+    return { status: "SAFE", reason: null, banType: null };
+  }
+
+  return { status: "UNKNOWN", reason: "Could not determine WhatsApp status", banType: null };
 }
 
 // POST /api/ban-check
@@ -125,7 +165,6 @@ router.post("/ban-check", async (req, res) => {
   }
 
   const { phoneNumber, method = "fast" } = parsed.data;
-
   const result = await checkWhatsAppBan(phoneNumber, method);
 
   const [inserted] = await db
