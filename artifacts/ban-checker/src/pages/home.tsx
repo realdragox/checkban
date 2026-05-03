@@ -100,13 +100,13 @@ export default function Home() {
               {status === "UNKNOWN" ? (
                 <div className="space-y-3">
                   <p className="text-yellow-400 font-mono text-sm text-center">
-                    {checkBan.data.reason ?? "WhatsApp session not connected"}
+                    {checkBan.data.reason ?? "Could not determine ban status — try again"}
                   </p>
                   <button
-                    onClick={() => navigate("/settings")}
+                    onClick={() => checkBan.mutate({ data: { phoneNumber, method: "deep" } })}
                     className="w-full py-2 px-4 bg-yellow-500/20 text-yellow-400 border border-yellow-500/50 rounded font-mono text-sm hover:bg-yellow-500 hover:text-black transition-colors"
                   >
-                    GO TO SETTINGS — CONNECT WHATSAPP
+                    RETRY WITH DEEP SCAN
                   </button>
                 </div>
               ) : (

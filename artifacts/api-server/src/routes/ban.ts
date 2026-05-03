@@ -4,6 +4,7 @@ import { desc, sql, gte } from "drizzle-orm";
 import { CheckBanBody, ListBanChecksQueryParams } from "@workspace/api-zod";
 import { parsePhoneNumber, isValidPhoneNumber } from "libphonenumber-js";
 import { waManager } from "../lib/whatsapp";
+import { checkViaHeadless } from "../lib/headless-check";
 
 const router = Router();
 
@@ -33,8 +34,18 @@ async function checkWhatsAppBan(
     return { status: "UNKNOWN", reason: "Number type cannot have WhatsApp", banType: null };
   }
 
-  // ── Use Baileys for the check (handles connected + disconnected cases) ──
-  return await waManager.checkNumber(e164);
+  // ── Primary: use Baileys real session when connected (fastest, most accurate) ──
+  const waState = waManager.getState();
+  if (waState.status === "connected") {
+    const result = await waManager.checkNumber(e164);
+    if (result.status !== "UNKNOWN") {
+      return result;
+    }
+  }
+
+  // ── Fallback: headless browser check via wa.me (no account needed) ────
+  const timeoutMs = method === "deep" ? 25000 : 18000;
+  return await checkViaHeadless(e164, timeoutMs);
 }
 
 // POST /api/ban-check

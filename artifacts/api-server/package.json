@@ -21,7 +21,9 @@
     "libphonenumber-js": "^1.12.42",
     "pino": "^9",
     "pino-http": "^10",
+    "playwright": "^1.59.1",
     "protobufjs": "^8.0.3",
+    "puppeteer-core": "^24.42.0",
     "qrcode": "^1.5.4",
     "ws": "^8.20.0"
   },
