@@ -26,3 +26,8 @@ externalPort = 80
 [[ports]]
 localPort = 25682
 externalPort = 3000
+
+[userenv]
+
+[userenv.shared]
+CHECKER_API_KEY = "7880999231:BkDsXvqlYrgIPcms"

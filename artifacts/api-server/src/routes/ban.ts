@@ -3,17 +3,16 @@ import { db, banChecksTable } from "@workspace/db";
 import { desc, sql, gte } from "drizzle-orm";
 import { CheckBanBody, ListBanChecksQueryParams } from "@workspace/api-zod";
 import { parsePhoneNumber, isValidPhoneNumber } from "libphonenumber-js";
-import { waManager } from "../lib/whatsapp";
-import { checkViaHeadless } from "../lib/headless-check";
+import { checkNumberViaApi } from "../lib/checker-api";
 
 const router = Router();
 
 async function checkWhatsAppBan(
   rawPhone: string,
-  method: string,
+  _method: string,
 ): Promise<{ status: "BANNED" | "SAFE" | "UNKNOWN"; reason: string | null; banType: string | null }> {
 
-  // Normalize to E.164
+  // Normalise to E.164
   let e164 = rawPhone.trim();
   if (!e164.startsWith("+")) e164 = "+" + e164.replace(/[^\d]/g, "");
 
@@ -24,7 +23,6 @@ async function checkWhatsAppBan(
   const parsed = parsePhoneNumber(e164);
   const numberType = parsed.getType();
 
-  // Landlines / toll-free cannot have WhatsApp accounts
   if (
     numberType === "FIXED_LINE" ||
     numberType === "TOLL_FREE" ||
@@ -34,18 +32,8 @@ async function checkWhatsAppBan(
     return { status: "UNKNOWN", reason: "Number type cannot have WhatsApp", banType: null };
   }
 
-  // ── Primary: use Baileys real session when connected (fastest, most accurate) ──
-  const waState = waManager.getState();
-  if (waState.status === "connected") {
-    const result = await waManager.checkNumber(e164);
-    if (result.status !== "UNKNOWN") {
-      return result;
-    }
-  }
-
-  // ── Fallback: headless browser check via wa.me (no account needed) ────
-  const timeoutMs = method === "deep" ? 25000 : 18000;
-  return await checkViaHeadless(e164, timeoutMs);
+  // Primary: irbots Checker API (no session, no QR required)
+  return await checkNumberViaApi(e164);
 }
 
 // POST /api/ban-check
