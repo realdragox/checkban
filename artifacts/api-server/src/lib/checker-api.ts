@@ -54,15 +54,26 @@ export async function checkNumberViaApi(phone: string): Promise<CheckerResult> {
       json.data[digits] ??
       Object.values(json.data)[0];
 
-    if (value === true) {
+    // true = active on WhatsApp
+    // "session" = number exists on WhatsApp but has privacy restrictions (still SAFE)
+    if (value === true || value === "session") {
       return { status: "SAFE", reason: null, banType: null };
     }
 
-    // "error" string or anything else means the number isn't reachable on WhatsApp
+    // "error" = number not found on WhatsApp → banned or never registered
+    if (value === "error") {
+      return {
+        status: "BANNED",
+        reason: "Account not found on WhatsApp (banned or unregistered)",
+        banType: "Permanent",
+      };
+    }
+
+    // Unknown value from API
     return {
-      status: "BANNED",
-      reason: "Account not found on WhatsApp (banned or unregistered)",
-      banType: "Permanent",
+      status: "UNKNOWN",
+      reason: `Unexpected API response: ${value}`,
+      banType: null,
     };
   } catch (err) {
     logger.error({ err, phone }, "Checker API fetch failed");
