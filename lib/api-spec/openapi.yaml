@@ -3,13 +3,15 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: WhatsApp Ban Checker API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: ban
+    description: Ban check operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,65 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /ban-check:
+    post:
+      operationId: checkBan
+      tags: [ban]
+      summary: Check if a WhatsApp number is banned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BanCheckRequest"
+      responses:
+        "200":
+          description: Ban check result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BanCheckResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /ban-checks:
+    get:
+      operationId: listBanChecks
+      tags: [ban]
+      summary: List past ban checks
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: List of ban checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BanCheckList"
+  /ban-checks/stats:
+    get:
+      operationId: getBanStats
+      tags: [ban]
+      summary: Get ban check statistics
+      responses:
+        "200":
+          description: Statistics summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BanStats"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +94,83 @@ components:
           type: string
       required:
         - status
-
+    BanCheckRequest:
+      type: object
+      properties:
+        phoneNumber:
+          type: string
+          description: Phone number in international format (e.g. +39123456789)
+        method:
+          type: string
+          enum: [fast, deep]
+          default: fast
+      required:
+        - phoneNumber
+    BanCheckResult:
+      type: object
+      properties:
+        id:
+          type: integer
+        phoneNumber:
+          type: string
+        status:
+          type: string
+          enum: [BANNED, SAFE, UNKNOWN]
+        reason:
+          type: string
+          nullable: true
+        banType:
+          type: string
+          nullable: true
+        method:
+          type: string
+        checkedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - phoneNumber
+        - status
+        - method
+        - checkedAt
+    BanCheckList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BanCheckResult"
+        total:
+          type: integer
+      required:
+        - items
+        - total
+    BanStats:
+      type: object
+      properties:
+        total:
+          type: integer
+        banned:
+          type: integer
+        safe:
+          type: integer
+        unknown:
+          type: integer
+        bannedPercent:
+          type: number
+        todayChecks:
+          type: integer
+      required:
+        - total
+        - banned
+        - safe
+        - unknown
+        - bannedPercent
+        - todayChecks
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
