@@ -18,6 +18,12 @@ interface WaState {
   phoneNumber: string | null;
 }
 
+export interface CheckResult {
+  status: "BANNED" | "SAFE" | "UNKNOWN";
+  reason: string | null;
+  banType: string | null;
+}
+
 class WhatsAppManager extends EventEmitter {
   private sock: WASocket | null = null;
   private state: WaState = { status: "disconnected", qr: null, phoneNumber: null };
@@ -103,19 +109,97 @@ class WhatsAppManager extends EventEmitter {
     sock.ev.on("creds.update", saveCreds);
   }
 
-  async checkNumber(e164: string): Promise<"BANNED" | "SAFE" | "UNKNOWN"> {
+  async checkNumber(e164: string): Promise<CheckResult> {
     if (!this.sock || this.state.status !== "connected") {
-      return "UNKNOWN";
+      return { status: "UNKNOWN", reason: "WhatsApp session not connected — scan QR code in Settings", banType: null };
     }
+
+    const sock = this.sock;
+
     try {
-      const digits = e164.replace(/[^\d]/g, "");
-      const jid = digits + "@s.whatsapp.net";
-      const [result] = await this.sock.onWhatsApp(jid);
-      if (result?.exists) return "SAFE";
-      return "BANNED";
+      // ── Signal 1: Is the number registered on WhatsApp? ────────────────
+      // Pass E.164 phone number directly (Baileys handles JID conversion)
+      const waResults = await sock.onWhatsApp(e164);
+      const waResult = waResults?.[0];
+
+      if (!waResult?.exists) {
+        // Number not in WhatsApp registry at all — definitely banned or never registered
+        return {
+          status: "BANNED",
+          reason: "Account not found on WhatsApp",
+          banType: "Permanent",
+        };
+      }
+
+      // Number exists in registry — now run deeper signals
+      const jid = waResult.jid;
+      let bannedSignals = 0;
+      let safeSignals = 0;
+
+      // ── Signal 2: Fetch user status / about text ───────────────────────
+      // Banned accounts often have errors fetching their status.
+      // Normal accounts with privacy OFF also have errors — weight accordingly.
+      try {
+        await sock.fetchStatus(jid);
+        safeSignals += 1; // Successfully fetched status = account likely active
+      } catch (err: unknown) {
+        const code = (err as { output?: { statusCode?: number }; message?: string })?.output?.statusCode;
+        const msg = String((err as { message?: string })?.message ?? "");
+        // 404 "item-not-found" is a strong banned signal — very unusual for non-banned
+        if (code === 404 || msg.includes("item-not-found")) {
+          bannedSignals += 2;
+        }
+        // 401 "not-authorized" could be ban or privacy
+        if (code === 401 || msg.includes("not-authorized")) {
+          bannedSignals += 1;
+        }
+      }
+
+      // ── Signal 3: Fetch profile picture ───────────────────────────────
+      // Banned accounts can't have a profile picture. Note: privacy settings
+      // also block this, so only count "item-not-found" as a strong signal.
+      try {
+        await sock.getProfilePictureUrl(jid, "image");
+        safeSignals += 1; // Has profile picture — active account
+      } catch (err: unknown) {
+        const code = (err as { output?: { statusCode?: number }; message?: string })?.output?.statusCode;
+        const msg = String((err as { message?: string })?.message ?? "");
+        if (code === 404 || msg.includes("item-not-found")) {
+          bannedSignals += 2; // Strong ban signal
+        }
+        // Regular privacy errors (401/403) are neutral — don't count them
+      }
+
+      // ── Signal 4: Presence subscription ───────────────────────────────
+      // Try to subscribe to the number's presence. Banned accounts may return
+      // specific errors or never respond.
+      try {
+        await sock.presenceSubscribe(jid);
+        // Successfully subscribed — account is reachable
+        safeSignals += 1;
+      } catch (err: unknown) {
+        const msg = String((err as { message?: string })?.message ?? "");
+        if (msg.includes("not-authorized") || msg.includes("forbidden")) {
+          bannedSignals += 1;
+        }
+      }
+
+      logger.info({ jid, bannedSignals, safeSignals }, "Ban check signals");
+
+      // ── Decision ──────────────────────────────────────────────────────
+      // Need at least 3 banned signals AND more banned than safe signals
+      if (bannedSignals >= 3 && bannedSignals > safeSignals) {
+        return { status: "BANNED", reason: "Account access restricted", banType: "Detected" };
+      }
+      if (bannedSignals >= 4) {
+        return { status: "BANNED", reason: "Violation Detected", banType: "Permanent" };
+      }
+
+      // Account is registered and accessible
+      return { status: "SAFE", reason: null, banType: null };
     } catch (err) {
       logger.error({ err }, "onWhatsApp check failed");
-      return "UNKNOWN";
+      return { status: "UNKNOWN", reason: "Check failed — try again", banType: null };
     }
   }
 

@@ -33,33 +33,8 @@ async function checkWhatsAppBan(
     return { status: "UNKNOWN", reason: "Number type cannot have WhatsApp", banType: null };
   }
 
-  // ── Primary check: use Baileys (real WhatsApp session) ─────────────────
-  const waState = waManager.getState();
-  if (waState.status === "connected") {
-    const result = await waManager.checkNumber(e164);
-    if (result === "SAFE") {
-      return { status: "SAFE", reason: null, banType: null };
-    }
-    if (result === "BANNED") {
-      // onWhatsApp returned false → number not registered on WhatsApp
-      // This means it was banned (or never had WA, but for existing contacts this is a ban)
-      return {
-        status: "BANNED",
-        reason: "Account not registered on WhatsApp",
-        banType: method === "deep" ? "Permanent" : "Detected",
-      };
-    }
-    // UNKNOWN from Baileys → fall through to fallback
-  }
-
-  // ── Fallback when WhatsApp session not connected ───────────────────────
-  // Without a real session we cannot reliably determine ban status.
-  // We validate the number format and return UNKNOWN rather than guess.
-  return {
-    status: "UNKNOWN",
-    reason: "WhatsApp session not connected — scan QR code in Settings to enable real checks",
-    banType: null,
-  };
+  // ── Use Baileys for the check (handles connected + disconnected cases) ──
+  return await waManager.checkNumber(e164);
 }
 
 // POST /api/ban-check
