@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Home, History, Wrench, Settings } from "lucide-react";
+import { Home, History } from "lucide-react";
 import { motion } from "framer-motion";
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -9,8 +9,6 @@ export function Layout({ children }: { children: ReactNode }) {
   const navItems = [
     { href: "/", icon: Home, label: "Home" },
     { href: "/history", icon: History, label: "History" },
-    { href: "/tools", icon: Wrench, label: "Tools" },
-    { href: "/settings", icon: Settings, label: "Settings" },
   ];
 
   return (

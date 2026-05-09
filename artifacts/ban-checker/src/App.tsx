@@ -6,8 +6,6 @@ import NotFound from "@/pages/not-found";
 
 import Home from "./pages/home";
 import History from "./pages/history";
-import Tools from "./pages/tools";
-import Settings from "./pages/settings";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,8 +20,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/history" component={History} />
-      <Route path="/tools" component={Tools} />
-      <Route path="/settings" component={Settings} />
+
       <Route component={NotFound} />
     </Switch>
   );
