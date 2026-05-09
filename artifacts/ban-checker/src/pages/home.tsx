@@ -22,8 +22,7 @@ export default function Home() {
     <Layout>
       <div className="max-w-2xl mx-auto space-y-8 mt-8">
         <div className="text-center space-y-2">
-          <h2 className="text-4xl font-bold neon-text uppercase tracking-widest">Target Acquisition</h2>
-          <p className="text-muted-foreground font-mono text-sm">POWERFUL • SECURE • UNSTOPPABLE</p>
+          <h2 className="text-4xl font-bold neon-text tracking-widest" style={{ fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif" }}>𝑺𝒄𝒓𝒊𝒃𝒆 check ban</h2>
         </div>
 
         <form onSubmit={handleCheck} className="space-y-4 relative">
@@ -72,16 +71,16 @@ export default function Home() {
               {status === "BANNED" && (
                 <>
                   <ShieldAlert className="w-16 h-16 text-destructive animate-pulse" />
-                  <span className="text-3xl font-bold font-mono tracking-widest text-destructive drop-shadow-[0_0_12px_rgba(239,68,68,0.9)]">
-                    USER IS BANNED
+                  <span className="text-3xl font-bold tracking-widest text-destructive drop-shadow-[0_0_12px_rgba(239,68,68,0.9)]" style={{ fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif" }}>
+                    Fucked by 𝑺𝒄𝒓𝒊𝒃eꫂ
                   </span>
                 </>
               )}
               {status === "SAFE" && (
                 <>
                   <ShieldCheck className="w-16 h-16 text-green-500" />
-                  <span className="text-3xl font-bold font-mono tracking-widest text-green-500 drop-shadow-[0_0_12px_rgba(16,185,129,0.9)]">
-                    USER IS SAFE
+                  <span className="text-2xl font-bold tracking-widest text-green-500 drop-shadow-[0_0_12px_rgba(16,185,129,0.9)] text-center" style={{ fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif" }}>
+                    Se non sai bannare chiedi a 𝑺𝒄𝒓𝒊𝒃e
                   </span>
                 </>
               )}
