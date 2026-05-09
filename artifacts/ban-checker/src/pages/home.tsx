@@ -48,7 +48,7 @@ export default function Home() {
                 <Loader2 className="w-5 h-5 animate-spin" /> CHECKING TARGET...
               </span>
             ) : (
-              "EXECUTE SCAN"
+              "CONTROLLA BAN ADESSO"
             )}
           </Button>
         </form>
