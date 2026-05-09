@@ -6,6 +6,10 @@ import { Layout } from "../components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+const scriptFont: React.CSSProperties = {
+  fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif",
+};
+
 export default function Home() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const checkBan = useCheckBan();
@@ -20,32 +24,42 @@ export default function Home() {
 
   return (
     <Layout>
-      <div className="max-w-2xl mx-auto space-y-8 mt-8">
-        <div className="text-center space-y-2">
-          <h2 className="text-4xl font-bold neon-text tracking-widest" style={{ fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif" }}>𝑺𝒄𝒓𝒊𝒃𝒆 check ban</h2>
+      <div className="max-w-2xl mx-auto space-y-5 sm:space-y-8 mt-4 sm:mt-8">
+
+        {/* Title */}
+        <div className="text-center">
+          <h2
+            className="text-2xl sm:text-4xl font-bold neon-text"
+            style={scriptFont}
+          >
+            𝑺𝒄𝒓𝒊𝒃𝒆 check ban
+          </h2>
         </div>
 
-        <form onSubmit={handleCheck} className="space-y-4 relative">
+        {/* Form */}
+        <form onSubmit={handleCheck} className="space-y-3 sm:space-y-4">
           <div className="relative group">
             <div className="absolute inset-0 bg-primary/20 blur-xl group-hover:bg-primary/30 transition-all rounded-lg -z-10" />
             <Input
-              type="text"
+              type="tel"
+              inputMode="tel"
               placeholder="+1234567890"
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
-              className="h-16 text-2xl font-mono bg-card/80 border-primary/50 focus-visible:ring-primary text-center tracking-widest placeholder:text-muted-foreground/50"
+              className="h-12 sm:h-16 text-lg sm:text-2xl font-mono bg-card/80 border-primary/50 focus-visible:ring-primary text-center tracking-widest placeholder:text-muted-foreground/50 pl-10 sm:pl-12"
             />
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-primary/50 w-6 h-6" />
+            <Search className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 text-primary/50 w-5 h-5 sm:w-6 sm:h-6" />
           </div>
 
           <Button
             type="submit"
             disabled={checkBan.isPending || !phoneNumber}
-            className="w-full h-14 text-lg font-bold tracking-widest neon-glow bg-primary hover:bg-primary/90 text-primary-foreground"
+            className="w-full h-12 sm:h-14 text-base sm:text-lg font-bold tracking-widest neon-glow bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             {checkBan.isPending ? (
               <span className="flex items-center gap-2">
-                <Loader2 className="w-5 h-5 animate-spin" /> CHECKING TARGET...
+                <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
+                CHECKING...
               </span>
             ) : (
               "CONTROLLA BAN ADESSO"
@@ -53,6 +67,7 @@ export default function Home() {
           </Button>
         </form>
 
+        {/* Result */}
         <AnimatePresence mode="wait">
           {checkBan.data && (
             <motion.div
@@ -60,7 +75,7 @@ export default function Home() {
               initial={{ opacity: 0, y: 20, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className={`p-10 rounded-lg border backdrop-blur-md flex flex-col items-center justify-center gap-4 ${
+              className={`p-6 sm:p-10 rounded-xl border backdrop-blur-md flex flex-col items-center justify-center gap-3 sm:gap-4 ${
                 status === "BANNED"
                   ? "bg-destructive/10 border-destructive/50 shadow-[0_0_40px_rgba(239,68,68,0.25)]"
                   : status === "SAFE"
@@ -70,23 +85,29 @@ export default function Home() {
             >
               {status === "BANNED" && (
                 <>
-                  <ShieldAlert className="w-16 h-16 text-destructive animate-pulse" />
-                  <span className="text-3xl font-bold tracking-widest text-destructive drop-shadow-[0_0_12px_rgba(239,68,68,0.9)]" style={{ fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif" }}>
+                  <ShieldAlert className="w-12 h-12 sm:w-16 sm:h-16 text-destructive animate-pulse" />
+                  <span
+                    className="text-2xl sm:text-3xl font-bold text-destructive drop-shadow-[0_0_12px_rgba(239,68,68,0.9)] text-center"
+                    style={scriptFont}
+                  >
                     Fucked by 𝑺𝒄𝒓𝒊𝒃eꫂ
                   </span>
                 </>
               )}
               {status === "SAFE" && (
                 <>
-                  <ShieldCheck className="w-16 h-16 text-green-500" />
-                  <span className="text-2xl font-bold tracking-widest text-green-500 drop-shadow-[0_0_12px_rgba(16,185,129,0.9)] text-center" style={{ fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif" }}>
+                  <ShieldCheck className="w-12 h-12 sm:w-16 sm:h-16 text-green-500" />
+                  <span
+                    className="text-xl sm:text-2xl font-bold text-green-500 drop-shadow-[0_0_12px_rgba(16,185,129,0.9)] text-center leading-snug"
+                    style={scriptFont}
+                  >
                     Se non sai bannare chiedi a 𝑺𝒄𝒓𝒊𝒃e
                   </span>
                 </>
               )}
               {status === "UNKNOWN" && (
-                <span className="text-xl font-mono text-yellow-400 text-center">
-                  {checkBan.data.reason ?? "Could not determine status — try again"}
+                <span className="text-base sm:text-xl font-mono text-yellow-400 text-center">
+                  {checkBan.data.reason ?? "Impossibile determinare lo status — riprova"}
                 </span>
               )}
             </motion.div>
