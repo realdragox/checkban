@@ -6,10 +6,6 @@ import { Layout } from "../components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const scriptFont: React.CSSProperties = {
-  fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif",
-};
-
 export default function Home() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const checkBan = useCheckBan();
@@ -28,10 +24,7 @@ export default function Home() {
 
         {/* Title */}
         <div className="text-center">
-          <h2
-            className="text-2xl sm:text-4xl font-bold neon-text"
-            style={scriptFont}
-          >
+          <h2 className="text-2xl sm:text-4xl font-bold neon-text" style={{ fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif" }}>
             𝑺𝒄𝒓𝒊𝒃𝒆 check ban
           </h2>
         </div>
@@ -86,10 +79,7 @@ export default function Home() {
               {status === "BANNED" && (
                 <>
                   <ShieldAlert className="w-12 h-12 sm:w-16 sm:h-16 text-destructive animate-pulse" />
-                  <span
-                    className="text-2xl sm:text-3xl font-bold text-destructive drop-shadow-[0_0_12px_rgba(239,68,68,0.9)] text-center"
-                    style={scriptFont}
-                  >
+                  <span className="text-2xl sm:text-3xl font-bold text-destructive drop-shadow-[0_0_12px_rgba(239,68,68,0.9)] text-center" style={{ fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif" }}>
                     Fucked by 𝑺𝒄𝒓𝒊𝒃eꫂ
                   </span>
                 </>
@@ -97,10 +87,7 @@ export default function Home() {
               {status === "SAFE" && (
                 <>
                   <ShieldCheck className="w-12 h-12 sm:w-16 sm:h-16 text-green-500" />
-                  <span
-                    className="text-xl sm:text-2xl font-bold text-green-500 drop-shadow-[0_0_12px_rgba(16,185,129,0.9)] text-center leading-snug"
-                    style={scriptFont}
-                  >
+                  <span className="text-xl sm:text-2xl font-bold text-green-500 drop-shadow-[0_0_12px_rgba(16,185,129,0.9)] text-center leading-snug" style={{ fontFamily: "'STIX Two Text', 'Noto Sans Tai Viet', Georgia, serif" }}>
                     Se non sai bannare chiedi a 𝑺𝒄𝒓𝒊𝒃e
                   </span>
                 </>
